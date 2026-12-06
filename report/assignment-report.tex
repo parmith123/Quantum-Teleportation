@@ -1,0 +1,342 @@
+%% EEE 6516 -- Midterm simulation assignment report (individual, at most 4 pages)
+%% Compile with pdfLaTeX (or LuaLaTeX) + Biber, locally or on Overleaf.
+%% For submission, change the package option to [final] to hide the guidance.
+%% Copyright (c) 2026 Sajid Muhaimin Choudhury. All rights reserved.
+\documentclass[11pt]{article}
+\usepackage[final]{eee6516report}
+\addbibresource{references.bib}
+% Let text share pages with tables and figures (avoids half-empty float pages).
+\renewcommand{\topfraction}{0.9}\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}\renewcommand{\floatpagefraction}{0.85}
+
+\reportkind{Midterm simulation assignment}
+\reporttitle{Quantum teleportation over the Bell pair $\ket{\Phi^-}$ (family T)}
+\addmember{Parmith Utsho}{0426062362}
+\reportdate{\today}
+
+\begin{document}
+\makereporttitle
+
+%% ===================================================================
+\section{Problem and personal parameters}\label{sec:problem}
+Alice teleports the state $\ket{\psi}=R_z(\varphi)R_y(\theta)\ket{0}$ on
+qubit~0 to Bob~\cite{notes-ch4}. Instead of
+the $\ket{\Phi^+}$ of Chapter~4, they share
+$\ket{\Phi^-}=(\ket{00}-\ket{11})/\sqrt{2}$ on qubits~1 (Alice) and 2 (Bob).
+Alice's Bell measurement is the handout's (CNOT $0\to1$, then $H$ on~0, outcomes
+$m_0m_1$), so Bob's correction table must be derived again for $\ket{\Phi^-}$.
+\Cref{tab:params} lists the parameter set exactly as issued.
+
+\begin{table}[!htbp]
+  \centering\small
+  \caption{Personal parameter set (student ID 0426062362).}\label{tab:params}
+  \begin{tabular}{@{}lllllll@{}}
+    \toprule
+    Family & $\theta$ & $\varphi$ & Pair & Shots $N$ & Seed & Error rate $p$\\
+    \midrule
+    T (teleportation) & $\pi/3$ & $2\pi/3$ & $\ket{\Phi^-}$ & 4000 & 55686 & 0.02\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+%% ===================================================================
+\section{Analytic prediction}\label{sec:prediction}
+%% This section must be your own work, without generative AI. You may add
+%% a short summary of your own results here in your own words.
+$\ket{\psi}=R_z(\varphi)R_y(\theta)\ket{0}=\alpha\ket{0}+\beta\ket{1}$, where
+$\alpha=\cos(\theta/2)=\sqrt{3}/2$ and
+$\beta=e^{i\varphi}\sin(\theta/2)=-1/4+i\sqrt{3}/4$, the three-qubit state just
+before Alice measures is
+\[
+\ket{\Psi}=\tfrac12\bigl[\ket{00}Z\ket{\psi}+\ket{01}ZX\ket{\psi}
++\ket{10}\ket{\psi}-\ket{11}X\ket{\psi}\bigr].
+\]
+Each branch has amplitude $\tfrac12$, so every outcome $m_0m_1$ has probability
+$1/4$, whatever $\theta$ and $\varphi$ are. Bob's correction is $X^{m_1}$, then
+$Z^{1-m_0}$ (\cref{tab:branches}).
+\begin{table}[!htbp]
+\centering\small
+\caption{Outcome probability, Bob's state before correction, the correction and
+Bob's state after, for each outcome $m_0m_1$.}\label{tab:branches}
+\begin{tabular}{@{}lllll@{}}
+  \toprule
+  $m_0m_1$ & Probability & Bob's state before correction & Correction & Bob's state after\\
+  \midrule
+  00 & 1/4 & $Z\ket{\psi}=\alpha\ket{0}-\beta\ket{1}$ & $Z$ & $\ket{\psi}$\\
+  01 & 1/4 & $ZX\ket{\psi}=\beta\ket{0}-\alpha\ket{1}$ & $X$, then $Z$ & $-\ket{\psi}\equiv\ket{\psi}$\\
+  10 & 1/4 & $\ket{\psi}=\alpha\ket{0}+\beta\ket{1}$ & none & $\ket{\psi}$\\
+  11 & 1/4 & $-X\ket{\psi}=-(\beta\ket{0}+\alpha\ket{1})$ & $X$ & $-\ket{\psi}\equiv\ket{\psi}$\\
+  \bottomrule
+\end{tabular}
+\end{table}
+After the correction, Bob's qubit is $\ket{\psi}$, so
+\begin{align*}
+\langle Z\rangle &= |\alpha|^2-|\beta|^2=\cos\theta=\cos(\pi/3)=0.5000,\\
+\langle X\rangle &= 2\,\mathrm{Re}(\alpha^*\beta)=\sin\theta\cos\varphi
+=\sin(\pi/3)\cos(2\pi/3)=-\sqrt{3}/4\approx-0.4330.
+\end{align*}
+The handwritten derivation is attached as \cref{app:scan}.
+
+%% ===================================================================
+\section{Simulation method}\label{sec:method}
+\paragraph{Software.} Python 3.12.10, \pkg{Qiskit} 2.5.2,
+\pkg{Qiskit Aer} 0.17.2, \pkg{NumPy} 2.5.3, \pkg{Matplotlib} 3.11.2 and the
+unchanged course helper, which transpiles without optimisation.
+
+\paragraph{Circuit.} \Cref{fig:circuits} shows the dynamic circuit and its
+deferred-measurement version, and \cref{tab:gates} explains each gate. The pair
+is made with $H$ on qubit~1 and CNOT$_{12}$~\cite{notes-ch4}, and a $Z$ on
+qubit~1 adds the minus sign of $\ket{\Phi^-}$. Bob's corrections implement
+\cref{tab:branches} of \cref{sec:prediction}: $X^{m_1}$, then $Z^{1-m_0}$.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.53\linewidth]{figures/circuit_dynamic.pdf}\hfill
+  \includegraphics[width=0.34\linewidth]{figures/circuit_deferred.pdf}
+  \caption{Left: dynamic circuit (Task~2) with mid-circuit measurement and
+  \texttt{if\_test} corrections. Right: deferred-measurement version used for
+  the exact check; the open circle is a control on $\ket{0}$.}\label{fig:circuits}
+\end{figure}
+
+\begin{table}[!htbp]
+  \centering\small
+  \caption{Gates of the protocol, in order.}\label{tab:gates}
+  \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{0.36\linewidth}X@{}}
+    \toprule
+    Stage & Gates & Purpose\\
+    \midrule
+    Prepare $\ket{\psi}$ & $R_y(\theta)$, then $R_z(\varphi)$ on q0
+      & $\ket{\psi}=R_z(\varphi)R_y(\theta)\ket{0}$\\
+    Shared pair & $H$ on q1; CNOT$_{12}$; $Z$ on q1
+      & $H$, CNOT$_{12}$ give $\ket{\Phi^+}$; $Z$ turns it into $\ket{\Phi^-}$\\
+    Bell measurement & CNOT$_{01}$; $H$ on q0; measure q0, q1
+      & Bell basis $\to$ computational basis; bits $m_0m_1$\\
+    Correction & \texttt{if\_test}: $X$ on q2 if $m_1=1$, $Z$ if $m_0=0$
+      & deferred: CNOT$_{12}$, CZ$_{02}$ controlled on q0 $=\bitstr{0}$\\
+    Bob's readout & none / $H$ / $R_z(-\varphi)$, $R_y(-\theta)$
+      & (i) $Z$; (ii) $X$, $H$ before the meter; (iii) check bit\\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\paragraph{Exact check.} By the deferred-measurement
+principle~\cite{notes-ch3}, the classically controlled $X$ and $Z$ are replaced
+by CNOT$_{12}$ and a CZ between qubits~0 and~2, here controlled on
+$\ket{\bitstr{0}}$~\cite{notes-ch4}, and the circuit is simulated with
+\texttt{Statevector}: it gives the $m_0m_1$ probabilities, Bob's fidelity
+with $\ket{\psi}$ (partial trace over q0, q1), the overlap of the final state
+with $\ket{+}\ket{-}\ket{\psi}$, and the four branches before Alice measures.
+
+\paragraph{Sampling and seeds.} Each run has its own seed: runs (i)--(iii)
+use 55686--55688 ($N=4000$); the error-against-$N$ runs ($N=100$, $1000$,
+$10\,000$, $Z$ basis) use 55689--55691; the noise runs (check bit, $N=4000$)
+use 55692--55695. The three runs are reported separately, not pooled
+(\cref{sec:discussion}).
+
+\paragraph{Statistics.} Standard errors use the \emph{predicted}
+values~\cite{notes-ch2}: $\sqrt{P(1-P)/N}$ for a frequency, and
+$\sqrt{(1-\langle A\rangle^2)/N}$ for Bob's $\langle Z\rangle$ or
+$\langle X\rangle$, estimated as $(n_0-n_1)/N$. Agreement means $|z|<3$, with
+$z=(\text{estimate}-\text{prediction})/\text{SE}$; if the prediction is exactly
+1 (SE $=0$), the shots that differ are counted.
+
+\paragraph{Noise model.} The helper's depolarising model at rate $r$ (after
+every gate the qubit or pair becomes random with probability $r$; ideal
+measurements). The exact noisy fidelity uses \texttt{exact\_probabilities}
+branch by branch: no gate acts on q0, q1 after Alice measures, so for each
+$m_0m_1$ the corrections are fixed gates and $\prob{m_0m_1,\ \text{check}=0}$
+is summed.
+
+\paragraph{Qubit order.} All bit strings are in textbook order (qubit~0
+leftmost, written $m_0m_1b$)~\cite{notes-ch3}. Counts are converted
+with \texttt{to\_textbook} and state vectors with \texttt{.reverse\_qargs()}
+before they are reported.
+
+%% ===================================================================
+\section{Results and verification}\label{sec:results}
+\paragraph{Exact check.} Each outcome has $\prob{m_0m_1}=0.250000$; Bob's
+qubit has fidelity $1.000000000000$ with $\ket{\psi}$, with
+$\langle Z\rangle=+0.500000$ and $\langle X\rangle=-0.433013$ (predicted
+$\cos\theta=0.5$, $\sin\theta\cos\varphi=-0.4330$~\cite{notes-ch2}).
+Bob's four branch states before correction match \cref{tab:branches} of
+\cref{sec:prediction}, and each correction restores $\ket{\psi}$ (overlaps
+$1.000000$). The final state of the deferred circuit is exactly $\ket{+}\ket{-}\ket{\psi}$
+(overlap $1.000000000000$), so Bob's qubit is $\ket{\psi}$ and is not
+entangled with Alice's qubits. With $\ket{\Phi^+}$ the final state is
+$\ket{+}\ket{+}\ket{\psi}$~\cite{notes-ch4}; here the $-\ket{\psi}$ in rows
+\bitstr{01} and \bitstr{11} of \cref{tab:branches} turn Alice's second qubit
+into $\ket{-}$.
+
+\paragraph{Sampled runs.} \Cref{tab:freq,tab:bob} compare the estimates with the
+predictions; every $|z|$ is below 1, so all agree. In the check-bit run all
+4000 outcomes are $\bitstr{0}$, as the prediction (exactly 1, SE $=0$) requires.
+
+\begin{table}[!htbp]
+  \centering\small
+  \caption{Frequencies of Alice's outcomes, estimate ($z$); predicted 0.25,
+  SE $=\sqrt{0.25\cdot0.75/4000}=0.0068$.}\label{tab:freq}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    $m_0m_1$ & run (i) $Z$, seed 55686 & run (ii) $X$, seed 55687 & run (iii) check, seed 55688\\
+    \midrule
+    \bitstr{00} & 0.2550 ($+0.73$) & 0.2547 ($+0.69$) & 0.2545 ($+0.66$)\\
+    \bitstr{01} & 0.2460 ($-0.58$) & 0.2460 ($-0.58$) & 0.2460 ($-0.58$)\\
+    \bitstr{10} & 0.2542 ($+0.62$) & 0.2545 ($+0.66$) & 0.2545 ($+0.66$)\\
+    \bitstr{11} & 0.2447 ($-0.77$) & 0.2447 ($-0.77$) & 0.2450 ($-0.73$)\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[!htbp]
+  \centering\small
+  \caption{Bob's corrected qubit, $N=4000$ per run.}\label{tab:bob}
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    Quantity & Predicted & Estimate $\pm$ SE & $z$ & Agreement\\
+    \midrule
+    $\langle Z\rangle$, run (i) & $+0.5000$ & $+0.5085\pm0.0137$ & $+0.62$ & agrees\\
+    $\langle X\rangle$, run (ii) & $-0.4330$ & $-0.4255\pm0.0143$ & $+0.53$ & agrees\\
+    Fraction of check $\bitstr{0}$, run (iii) & $1$ & $1.0000$ (4000 of 4000) & -- & no shot differs\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Error against $N$.} Bob's $\langle Z\rangle$ (\cref{fig:plots},
+left): errors $0.0800$, $0.0240$, $0.0064$ at $N=100$, $1000$, $10\,000$
+(SEs $0.0866$, $0.0274$, $0.0087$; $z=+0.92$, $+0.88$, $+0.74$; all agree).
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=0.42\linewidth]{figures/error_vs_shots.png}\hfill
+  \includegraphics[width=0.42\linewidth]{figures/fidelity_vs_noise.png}
+  \caption{Left: error of Bob's $\langle Z\rangle$ against shots, with the
+  predicted standard error $\sqrt{(1-\langle Z\rangle^2)/N}$. Right: fidelity
+  (fraction of check outcomes \bitstr{0}) against the error rate; points are
+  sampled ($N=4000$, one-SE bars), the dashed line is the exact value.}\label{fig:plots}
+\end{figure}
+
+%% ===================================================================
+\section{Non-ideal study}\label{sec:noise}
+\Cref{tab:noise} and \cref{fig:plots} (right) give the fidelity from run
+(iii) at the four rates; every sampled value agrees with the exact value
+($|z|<0.9$).
+
+\begin{table}[!htbp]
+  \centering\small
+  \caption{Fidelity against depolarising error rate ($N=4000$ per rate; SE
+  from the exact $F$).}\label{tab:noise}
+  \begin{tabular}{@{}lcccccc@{}}
+    \toprule
+    Rate & $r$ & Seed & Exact $F$ & Sampled $F\pm$ SE & $z$ & $1-F$ (exact)\\
+    \midrule
+    0     & 0.000 & 55692 & 1.0000 & 1.0000 (4000 of 4000) & -- & 0.0000\\
+    $p/2$ & 0.010 & 55693 & 0.9545 & $0.9567\pm0.0033$ & $+0.68$ & 0.0455\\
+    $p$   & 0.020 & 55694 & 0.9128 & $0.9115\pm0.0045$ & $-0.29$ & 0.0872\\
+    $2p$  & 0.040 & 55695 & 0.8396 & $0.8448\pm0.0058$ & $+0.88$ & 0.1604\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+%% ===================================================================
+\section{Discussion}\label{sec:discussion}
+The exact check agrees with the hand prediction. Each outcome $m_0, m_1$ occurs
+with probability 0.25 and Bob's qubit has fidelity 1.00 with $|\psi\rangle$
+after applying the corrections. Hence the correction table is right. Since
+$|\Phi^-\rangle = (I\otimes Z)|\Phi^+\rangle$, i.e.\ the states differ by a
+minus sign on $|11\rangle$ (a relative phase), Bob's qubit has an additional $Z$
+in the teleportation protocol compared with $|\Phi^+\rangle$. As a result, he
+applies $Z$ when $m_0 = 0$ instead of when $m_0 = 1$. All the estimates are
+within one standard error of the predicted value, with maximum observed value
+of $|z| = 0.92$. As $N$ increases from 100 to 1000 to 10000, the error in Bob's
+estimated value of $\langle Z\rangle$ decreases from 0.0800 to 0.0240 to
+0.0064, close to the expected standard errors of 0.0866, 0.0274 and 0.0087,
+which shrink by $\sqrt{10}$ per step. For the check bit run, the outcome is
+known exactly to be 0, so if we had observed a single 1 among the 4000 outcomes
+we would immediately know something was wrong, but all 4000 were 0. Aer gives
+shot $k$ of a dynamic circuit the seed $s+k$, so runs with consecutive seeds
+reuse almost the same random numbers. Runs (i) to (iii) therefore have nearly
+the same Alice outcomes (the rows of \cref{tab:freq} are almost equal).
+Similarly, the three error-against-$N$ samples overlap, so they are not
+independent checks.
+
+The fidelity ($F$) reduces to 0.9545, 0.9128 and 0.8396 for $r = p/2$, $p$ and
+$2p$ respectively, with a loss of $1-F = 0.0455$, 0.0872 and 0.1604. All
+estimates lie within 0.9 standard errors of the exact values. If we double $r$,
+we roughly double $1-F$, so the loss increases nearly linearly with rate. In
+this noise model, error makes the state of the qubit completely random. If it is
+Bob's qubit, then it will pass the check with probability $1/2$ regardless of
+the value of $|\psi\rangle$. If it is one of Alice's qubits, then $m_0$ or $m_1$
+may be flipped, and Bob will apply the wrong correction, leaving him with a
+Pauli error on his qubit (e.g.\ if it is $Z$ then his qubit will be
+$Z|\psi\rangle$ rather than $|\psi\rangle$). The more gates we have, the greater
+the chance of such an error occurring. However, once a qubit has suffered one
+such error and become random, subsequent errors have no effect, so $1-F$ will
+grow slightly less than linearly and $F$ cannot fall below $1/2$.
+
+In this depolarising model all one and two qubit gates have an equal error
+rate, so I expect the stage with the most gates to cost the most fidelity. This
+stage is the preparation of the Bell pair ($H$, CNOT and $Z$ to produce
+$|\Phi^-\rangle$ from $|\Phi^+\rangle$). Preparation of $|\psi\rangle$, Alice's
+Bell measurement and the two rotations for Bob's check each involve 2 gates,
+and the number of gates to apply the corrections is 1 (on average). This
+hypothesis can be tested by repeating the exact calculation with a noise model
+that adds the depolarising error only to the gates of one stage, and then
+comparing the losses.
+
+The figure of merit also counts errors from gates that are not part of
+teleportation. Preparing $|\psi\rangle$ and the two rotations that Bob performs
+as part of his check make up 4 of the 9--11 gates used on each branch. Their
+errors count as lost fidelity. In practice, Alice would receive $|\psi\rangle$
+already prepared and Bob would keep the recovered state instead of undoing its
+preparation. Thus the fidelity that we obtain is for the overall process of
+preparing the state, teleporting it and performing the check. As a result, the
+obtained fidelity may be lower than the fidelity of just the teleportation step.
+
+%% ===================================================================
+\begin{statement}{Reproducibility statement}
+Files (attached): \texttt{midterm.py} and the unchanged helper
+\texttt{eee6516\_helpers.py}. Versions: Python 3.12.10, Qiskit 2.5.2, Qiskit
+Aer 0.17.2, NumPy 2.5.3, Matplotlib 3.11.2, pylatexenc 2.11 (the program prints
+them). Seeds: 55686, $+1$ per further run in the order of the family sheet
+(\cref{sec:method}); every seed is printed. With both files in one folder, the
+single command \texttt{python midterm.py} prints every number in
+this report and writes all figures; a fresh environment gave identical numbers.
+\end{statement}
+
+\begin{statement}{Generative-AI statement}
+\begin{enumerate}[nosep, label=(\alph*)]
+  \item Parts completed without generative AI: the analytic prediction
+    (\cref{sec:prediction}, handwritten) and the discussion
+    (\cref{sec:discussion}).
+  \item Tools used and purpose: Claude was used for assistance with Python and
+    Qiskit programming, debugging, code review, explaining quantum circuit
+    operations, and improving code readability. It was also used to assist with
+    drafting and improving the language of the report. All numerical results
+    were obtained from my own simulation runs, and I checked the code output
+    against the theoretical predictions.
+\end{enumerate}
+\end{statement}
+
+\printbibliography[heading=bibintoc, title=References]
+
+%% Appendix: handwritten derivation (does not count towards the 4 pages).
+\clearpage
+\appendix
+\section{Handwritten analytic prediction}\label{app:scan}
+% Full scanned pages, unmodified (only scaled to fit the page).
+\begin{center}
+  \includegraphics[width=\linewidth,height=0.88\textheight,keepaspectratio]{figures/task1_page1.jpg}
+\end{center}
+\clearpage
+\begin{center}
+  \includegraphics[width=\linewidth,height=0.95\textheight,keepaspectratio]{figures/task1_page2.jpg}
+\end{center}
+\clearpage
+\begin{center}
+  \includegraphics[width=\linewidth,height=0.95\textheight,keepaspectratio]{figures/task1_page3.jpg}
+\end{center}
+\clearpage
+\begin{center}
+  \includegraphics[width=\linewidth,height=0.95\textheight,keepaspectratio]{figures/task1_page4.jpg}
+\end{center}
+\end{document}
